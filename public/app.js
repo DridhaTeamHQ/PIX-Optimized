@@ -329,7 +329,7 @@ const state = {
   videoCaption: "",         // burned into the clip, bottom-anchored
   videoCaptionSize: 48,     // design px at 920×1700; scaled per ratio — poster headline size
   secondLogoImage: null,
-  tag: "none",       // "none" | "daily-wrap" | "weekly-wrap" | "trending" | "breaking" | "swipe-video" (+ "-text" variants) | "fact-check"
+  tag: "none",       // "none" | "daily-wrap" | "weekly-wrap" | "trending" | "breaking" | "swipe-video" (+ "-text" variants) | "fact-check" | "share-friend"
   tagImages: {},     // { trending: Image, breaking: Image } — SVG-backed tags only
   isDownloading: false,
   forceTextExport: false,
@@ -654,7 +654,12 @@ const DRAWN_TAGS = {
   "swipe-video-text": { label: "Swipe for Video", bg: "#3979FF", icon: false },
   // Fact-check is the Trending bar in red. Hyphenated and in caps, to sit
   // with the TRENDING and BREAKING artwork rather than the mixed-case Swipe.
-  "fact-check":       { label: "FACT-CHECK",      bg: "#E02424", icon: false }
+  "fact-check":       { label: "FACT-CHECK",      bg: "#E02424", icon: false },
+  // A call to action, not a news label, so it takes the chip rather than the
+  // flat bar, led by the share arrow from the poster's own share button. In
+  // DailyMattr blue (the logo's #3979FF) — a literal, not BRAND_BLUE: that
+  // const is declared further down and isn't initialised when this is built.
+  "share-friend":     { label: "SHARE THIS WITH YOUR FRIEND", bg: "#3979FF", icon: "share", chip: true, flush: true }
 };
 
 // Wait for both Poppins AND Roboto Serif fonts to load before first render
@@ -7907,7 +7912,7 @@ function drawTagBadge(tag, x, y, w, h) {
   if (tag.icon) {
     const box = tag.chip ? TAG_CHIP_ICON_BOX : TAG_ICON_BOX;
     const gap = tag.chip ? TAG_CHIP_ICON_GAP : TAG_ICON_GAP;
-    const glyph = tag.icon === "clock" ? drawClockGlyph : drawPlayGlyph;
+    const glyph = { clock: drawClockGlyph, share: drawShareGlyph }[tag.icon] || drawPlayGlyph;
     glyph(cursor, y + (h - box) / 2, box);
     cursor += box + gap;
   }
@@ -8005,6 +8010,23 @@ function drawPlayGlyph(x, y, box) {
   ctx.strokeStyle = ctx.fillStyle;
   ctx.stroke();
   ctx.fill();
+  ctx.restore();
+}
+
+/* The poster share button's arrow (24-unit icon path). */
+const SHARE_ARROW_PATH = "M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z";
+
+/* The share arrow in the current fill colour, centred in a `box`×`box`
+   square at (x, y). The path's ink spans x 3–21, y 5–20.1 of its 24 grid, so
+   it is centred on that rather than on the grid, and scaled so its 18-unit
+   width fills 90% of the box. */
+function drawShareGlyph(x, y, box) {
+  const s = (box * 0.9) / 18;
+  ctx.save();
+  ctx.translate(x + box / 2, y + box / 2);
+  ctx.scale(s, s);
+  ctx.translate(-12, -12.55);
+  ctx.fill(new Path2D(SHARE_ARROW_PATH));
   ctx.restore();
 }
 
@@ -8221,8 +8243,7 @@ function drawEngagementBar() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  const SHARE_SOLID = "M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z";
-  drawIconPath(shareX + shareW / 2 - 2, cy - 2, 40, SHARE_SOLID, true);
+  drawIconPath(shareX + shareW / 2 - 2, cy - 2, 40, SHARE_ARROW_PATH, true);
 
   ctx.restore();
 }
