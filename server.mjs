@@ -147,6 +147,9 @@ function dailyMattrConfig() {
     DAILYMATTR_API_KEY: env("DAILYMATTR_API_KEY"),
     DAILYMATTR_EMAIL: env("DAILYMATTR_EMAIL", "DAILYMATTR_USERNAME"),
     DAILYMATTR_PASSWORD: env("DAILYMATTR_PASSWORD"),
+    // Without this the flag never reached lib/dailymattr.js, so summary_text
+    // stayed off even with DAILYMATTR_SEND_SUMMARY_TEXT=true.
+    DAILYMATTR_SEND_SUMMARY_TEXT: env("DAILYMATTR_SEND_SUMMARY_TEXT"),
   });
 }
 
