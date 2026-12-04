@@ -147,9 +147,6 @@ function dailyMattrConfig() {
     DAILYMATTR_API_KEY: env("DAILYMATTR_API_KEY"),
     DAILYMATTR_EMAIL: env("DAILYMATTR_EMAIL", "DAILYMATTR_USERNAME"),
     DAILYMATTR_PASSWORD: env("DAILYMATTR_PASSWORD"),
-    // Without this the flag never reached lib/dailymattr.js, so summary_text
-    // stayed off even with DAILYMATTR_SEND_SUMMARY_TEXT=true.
-    DAILYMATTR_SEND_SUMMARY_TEXT: env("DAILYMATTR_SEND_SUMMARY_TEXT"),
   });
 }
 
@@ -2362,7 +2359,7 @@ async function runDailyMattrPublish(req, res) {
   let result;
   try {
     result = await publishDailyMattrBuzzContent(
-      // Only sent when DAILYMATTR_SEND_SUMMARY_TEXT=true — see lib/dailymattr.js.
+      // Sent as summary_text (cut to 400 chars) — see lib/dailymattr.js.
       { ...payload, summaryText: payload.voiceSummary },
       dailyMattrConfig(),
     );
@@ -2515,7 +2512,7 @@ async function runDailyMattrPublish(req, res) {
   }
 
   /* The voice summary is always kept on our row, whether or not it was also
-     sent as summary_text (DAILYMATTR_SEND_SUMMARY_TEXT). Best-effort for the same reason as the card copy —
+     sent as summary_text. Best-effort for the same reason as the card copy —
      the story is already live. */
   if (payload.pixId && payload.voiceSummary) {
     try {
@@ -2662,8 +2659,7 @@ function readDailyMattrPublish(req) {
         keywords: fields.keywords || "",
         stateId: fields.state_id || "",
         sourceUrl: fields.source_url || "",
-        // Always kept on our row; also sent to DailyMattr as summary_text
-        // when DAILYMATTR_SEND_SUMMARY_TEXT=true.
+        // Always kept on our row; also sent to DailyMattr as summary_text.
         voiceSummary: String(fields.voice_summary || "").trim().slice(0, 1200),
         // Which library row this poster came from, so publishing can approve
         // it. Empty when QA built the poster without ever saving it.
