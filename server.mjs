@@ -2181,6 +2181,12 @@ async function runDailyMattrPublish(req, res) {
     sendJson(res, 400, { error: "The voice summary is too short — it needs at least 25 words. Generate it again or expand it." });
     return;
   }
+  // DailyMattr's summary_text limit. Refused, not trimmed, so nothing goes out
+  // that the writer did not see.
+  if (payload.voiceSummary.length > 400) {
+    sendJson(res, 400, { error: `The voice summary is ${payload.voiceSummary.length} characters — DailyMattr allows at most 400. Shorten it before publishing.` });
+    return;
+  }
   if (!payload.files.length) {
     sendJson(res, 400, { error: "At least one media file is required." });
     return;

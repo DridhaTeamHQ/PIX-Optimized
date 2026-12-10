@@ -161,6 +161,8 @@ const voiceSummaryPlayBtn = document.getElementById("voice-summary-play");
 let voiceSummaryNonce = 0;   // see generateVoiceSummary
 // A one-line summary is just the headline again; server.mjs enforces the same.
 const MIN_PUBLISH_SUMMARY_WORDS = 25;
+// DailyMattr's summary_text limit; the textarea's maxlength matches.
+const MAX_SUMMARY_CHARS = 400;
 const imgOffsetX = document.getElementById("img-offset-x");
 const imgOffsetY = document.getElementById("img-offset-y");
 const storyOpacityControl = document.getElementById("story-opacity-control");
@@ -2049,7 +2051,8 @@ if (detailEdit) {
 voiceSummaryEdit?.addEventListener("input", () => {
   state.voiceSummary = voiceSummaryEdit.value;
   voiceSummaryNonce++;   // a hand edit wins over a summary still in flight
-  setVoiceSummaryStatus(voiceSummaryCountLabel());
+  const over = state.voiceSummary.trim().length > MAX_SUMMARY_CHARS;
+  setVoiceSummaryStatus(voiceSummaryCountLabel(), over ? "error" : "");
 });
 voiceSummaryBtn?.addEventListener("click", () => generateVoiceSummary());
 voiceSummaryPlayBtn?.addEventListener("click", () => toggleVoiceSummaryPlayback());
@@ -11086,7 +11089,8 @@ function setVoiceSummary(text) {
 
 function voiceSummaryCountLabel() {
   const words = (state.voiceSummary || "").split(/\s+/).filter(Boolean).length;
-  return words ? `${words} words · for the DailyMattr voice agent, not shown on any slide.` : "";
+  const chars = (state.voiceSummary || "").trim().length;
+  return words ? `${words} words · ${chars}/${MAX_SUMMARY_CHARS} characters · for the DailyMattr voice agent, not shown on any slide.` : "";
 }
 
 function setVoiceSummaryStatus(msg, kind = "") {
@@ -14396,10 +14400,13 @@ async function publishToDailyMattr({ skipConfirm = false } = {}) {
      The server refuses one without it too; checked here so it costs a click,
      not a render and upload. */
   const summaryWords = (state.voiceSummary || "").split(/\s+/).filter(Boolean).length;
-  if (summaryWords < MIN_PUBLISH_SUMMARY_WORDS) {
-    const msg = summaryWords
-      ? `The voice summary is only ${summaryWords} words — it needs at least ${MIN_PUBLISH_SUMMARY_WORDS}. Press Generate again or expand it by hand.`
-      : "Add a voice summary before publishing — press Generate or write one.";
+  const summaryChars = (state.voiceSummary || "").trim().length;
+  if (summaryWords < MIN_PUBLISH_SUMMARY_WORDS || summaryChars > MAX_SUMMARY_CHARS) {
+    const msg = !summaryWords
+      ? "Add a voice summary before publishing — press Generate or write one."
+      : summaryChars > MAX_SUMMARY_CHARS
+        ? `The voice summary is ${summaryChars} characters — DailyMattr allows at most ${MAX_SUMMARY_CHARS}. Shorten it or press Generate again.`
+        : `The voice summary is only ${summaryWords} words — it needs at least ${MIN_PUBLISH_SUMMARY_WORDS}. Press Generate again or expand it by hand.`;
     setDailyMattrStatus(msg, "error");
     setVoiceSummaryStatus(msg, "error");
     voiceSummaryEdit?.scrollIntoView({ block: "center", behavior: "smooth" });
