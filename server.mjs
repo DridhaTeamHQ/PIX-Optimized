@@ -2171,6 +2171,11 @@ async function runDailyMattrPublish(req, res) {
     sendJson(res, 400, { error: "Choose a category before publishing." });
     return;
   }
+  // Every story goes out with a voice summary for the DailyMattr voice agent.
+  if (!payload.voiceSummary) {
+    sendJson(res, 400, { error: "A voice summary is required. Generate or write one before publishing." });
+    return;
+  }
   if (!payload.files.length) {
     sendJson(res, 400, { error: "At least one media file is required." });
     return;

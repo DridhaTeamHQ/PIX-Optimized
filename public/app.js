@@ -14390,6 +14390,17 @@ async function publishToDailyMattr({ skipConfirm = false } = {}) {
     setDailyMattrStatus("Enter a caption before publishing.", "error");
     return;
   }
+  /* Every story goes out with a voice summary for the DailyMattr voice agent.
+     The server refuses one without it too; checked here so it costs a click,
+     not a render and upload. */
+  if (!(state.voiceSummary || "").trim()) {
+    const msg = "Add a voice summary before publishing — press Generate or write one.";
+    setDailyMattrStatus(msg, "error");
+    setVoiceSummaryStatus(msg, "error");
+    voiceSummaryEdit?.scrollIntoView({ block: "center", behavior: "smooth" });
+    voiceSummaryEdit?.focus({ preventScroll: true });
+    return;
+  }
   if (mediaError) {
     setDailyMattrStatus(mediaError, "error");
     return;
