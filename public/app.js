@@ -159,6 +159,8 @@ const voiceSummaryBtn = document.getElementById("voice-summary-generate");
 const voiceSummaryStatus = document.getElementById("voice-summary-status");
 const voiceSummaryPlayBtn = document.getElementById("voice-summary-play");
 let voiceSummaryNonce = 0;   // see generateVoiceSummary
+// A one-line summary is just the headline again; server.mjs enforces the same.
+const MIN_PUBLISH_SUMMARY_WORDS = 25;
 const imgOffsetX = document.getElementById("img-offset-x");
 const imgOffsetY = document.getElementById("img-offset-y");
 const storyOpacityControl = document.getElementById("story-opacity-control");
@@ -14393,8 +14395,11 @@ async function publishToDailyMattr({ skipConfirm = false } = {}) {
   /* Every story goes out with a voice summary for the DailyMattr voice agent.
      The server refuses one without it too; checked here so it costs a click,
      not a render and upload. */
-  if (!(state.voiceSummary || "").trim()) {
-    const msg = "Add a voice summary before publishing — press Generate or write one.";
+  const summaryWords = (state.voiceSummary || "").split(/\s+/).filter(Boolean).length;
+  if (summaryWords < MIN_PUBLISH_SUMMARY_WORDS) {
+    const msg = summaryWords
+      ? `The voice summary is only ${summaryWords} words — it needs at least ${MIN_PUBLISH_SUMMARY_WORDS}. Press Generate again or expand it by hand.`
+      : "Add a voice summary before publishing — press Generate or write one.";
     setDailyMattrStatus(msg, "error");
     setVoiceSummaryStatus(msg, "error");
     voiceSummaryEdit?.scrollIntoView({ block: "center", behavior: "smooth" });

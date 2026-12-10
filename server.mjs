@@ -2176,6 +2176,11 @@ async function runDailyMattrPublish(req, res) {
     sendJson(res, 400, { error: "A voice summary is required. Generate or write one before publishing." });
     return;
   }
+  // Same floor as MIN_PUBLISH_SUMMARY_WORDS in public/app.js.
+  if (payload.voiceSummary.split(/\s+/).filter(Boolean).length < 25) {
+    sendJson(res, 400, { error: "The voice summary is too short — it needs at least 25 words. Generate it again or expand it." });
+    return;
+  }
   if (!payload.files.length) {
     sendJson(res, 400, { error: "At least one media file is required." });
     return;
