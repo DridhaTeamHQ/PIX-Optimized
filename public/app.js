@@ -1604,6 +1604,9 @@ const xComposerLink = document.querySelector(".preview-card-x-link");
 const xCopyImageBtn = document.getElementById("x-copy-image-btn");
 const X_POST_LIMIT = 280;
 const X_FOLLOW_LINE = "Follow @dailymattr for more such news.";
+// Shared with every X post; X shortens any link to a 23-character t.co URL.
+const X_SHARE_LINK = "https://get.dailymattr.com/r/twitter";
+const X_LINK_LENGTH = 23;
 
 function xHashtags(view) {
   const tags = ["DailyMattr"];
@@ -1634,23 +1637,22 @@ function xPostText(view, hashtags = xHashtags(view)) {
   const tweet = typeof view.article?.tweet === "string" ? view.article.tweet.trim() : "";
   const main = tweet || cleanHeadlineForPublish(view.headline);
   if (!main) return "";
-  // X renders each hashtags parameter entry as ` #tag`, which also counts
-  // toward 280. Reserve that space and keep the requested follow line intact.
-  const hashtagLength = hashtags.reduce((length, tag) => length + tag.length + 2, 0);
-  const mainLimit = X_POST_LIMIT - X_FOLLOW_LINE.length - 2 - hashtagLength;
-  return `${truncateXPostText(main, mainLimit)}\n\n${X_FOLLOW_LINE}`;
+  // X appends its url and hashtags parameters inline with spaces, so the link
+  // and the hashtags go in the text itself, each on a line of its own:
+  //   <main>\n\n<follow line>\n<link>\n\n#Tag #Tag
+  // X counts the link as a 23-character t.co URL. Reserve everything after the
+  // main text so the follow line, link and hashtags always stay intact.
+  const tagLine = hashtags.map((tag) => `#${tag}`).join(" ");
+  const tail = `\n\n${X_FOLLOW_LINE}\n${X_SHARE_LINK}\n\n${tagLine}`;
+  const tailLength = Array.from(tail).length - Array.from(X_SHARE_LINK).length + X_LINK_LENGTH;
+  return `${truncateXPostText(main, X_POST_LIMIT - tailLength)}${tail}`;
 }
 
 function syncXComposerLink() {
   if (!xComposerLink) return;
   const url = new URL("https://x.com/intent/tweet");
-  const view = basePageView();
-  const hashtags = xHashtags(view);
-  const text = xPostText(view, hashtags);
-  if (text) {
-    url.searchParams.set("text", text);
-    url.searchParams.set("hashtags", hashtags.join(","));
-  }
+  const text = xPostText(basePageView());
+  if (text) url.searchParams.set("text", text);
   xComposerLink.href = url.href;
 }
 

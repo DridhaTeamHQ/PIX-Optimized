@@ -2669,6 +2669,10 @@ body.nav-collapsed .cms-sidebar .view-tab:hover::after {
   padding: 7px 2px;
   font-size: 0.68rem;
   white-space: nowrap;
+  /* Icon-only: centre the glyph; the name is in aria-label and the tooltip. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 #x-share-hint {
   position: absolute;

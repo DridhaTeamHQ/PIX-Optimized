@@ -40,7 +40,13 @@ await check("new tab is isolated from Pix", () => {
   assert.ok(rel.includes("noreferrer"));
 });
 await check("accessible label describes the new tab and image fallback", () => {
-  assert.equal(link.text().trim(), "Open X");
+  // Icon-only buttons: each still has a spoken name and a tooltip.
+  assert.equal(link.text().trim(), "");
+  for (const el of [link, card.find('button[data-download="x"]'), card.find("#x-copy-image-btn")]) {
+    assert.ok(el.find("svg").length === 1, "icon missing");
+    assert.ok(el.attr("aria-label"), "aria-label missing");
+    assert.ok(el.attr("title"), "title missing");
+  }
   assert.match(link.attr("aria-label"), /X composer.*new tab/);
   assert.match(link.attr("title"), /attach the downloaded Pix/);
   assert.equal(link.attr("aria-describedby"), "x-share-hint");
@@ -79,6 +85,8 @@ function harness() {
     HIGHLIGHT_ANY_CHARS_GLOBAL: /[\[\](){}]/g,
     X_POST_LIMIT: 280,
     X_FOLLOW_LINE: "Follow @dailymattr for more such news.",
+    X_SHARE_LINK: "https://get.dailymattr.com/r/twitter",
+    X_LINK_LENGTH: 23,
     basePageView: () => ({ ...state, ...base }),
     syncActivePageContent() {},
     setActivePage(id) {
@@ -119,47 +127,58 @@ function harness() {
   return h;
 }
 
+const LINK = "https://get.dailymattr.com/r/twitter";
+const tail = (tags) => `\n\n${"Follow @dailymattr for more such news."}\n${LINK}\n\n${tags}`;
+const textOf = (h) => new URL(h.xComposerLink.href).searchParams.get("text");
+const tagLineOf = (h) => textOf(h).split("\n").at(-1);
+
 await check("prefills Text for X and the requested follow line", () => {
   const h = harness();
   h.state.article = { tweet: "  News (explained) & updates\n#India + 50% https://example.com/?a=1&b=2  " };
   h.syncXComposerLink();
   const url = new URL(h.xComposerLink.href);
   assert.equal(url.origin + url.pathname, "https://x.com/intent/tweet");
-  assert.equal(url.searchParams.get("text"), `${h.state.article.tweet.trim()}\n\n${h.X_FOLLOW_LINE}`);
-  assert.equal(url.searchParams.get("hashtags"), "DailyMattr,News");
-  assert.equal([...url.searchParams].length, 2);
+  assert.equal(url.searchParams.get("text"), `${h.state.article.tweet.trim()}${tail("#DailyMattr #News")}`);
+  assert.equal([...url.searchParams].length, 1);
+});
+await check("link and hashtags sit on their own lines below the follow line", () => {
+  const h = harness();
+  h.state.article = { tweet: "Story" };
+  h.syncXComposerLink();
+  assert.deepEqual(textOf(h).split("\n"), [
+    "Story", "", "Follow @dailymattr for more such news.", LINK, "", "#DailyMattr #News",
+  ]);
 });
 await check("preserves non-Latin text and emoji", () => {
   const h = harness();
   const tweet = "\u092D\u093E\u0930\u0924 \uD83C\uDDEE\uD83C\uDDF3 news";
   h.state.article = { tweet };
   h.syncXComposerLink();
-  assert.equal(new URL(h.xComposerLink.href).searchParams.get("text"), `${tweet}\n\n${h.X_FOLLOW_LINE}`);
+  assert.equal(textOf(h), `${tweet}${tail("#DailyMattr #News")}`);
 });
 await check("adds clean keyword hashtags plus DailyMattr and News", () => {
   const h = harness();
   h.state.keywords = "Indian politics, #Election 2026, dailymattr, ignored";
   h.syncXComposerLink();
-  assert.equal(new URL(h.xComposerLink.href).searchParams.get("hashtags"), "DailyMattr,Indianpolitics,Election2026,News");
+  assert.equal(tagLineOf(h), "#DailyMattr #Indianpolitics #Election2026 #News");
 });
 await check("hashtags are deduplicated case-insensitively and length-limited", () => {
   const h = harness();
   h.state.keywords = `dailymattr, DAILYMATTR, ${"a".repeat(60)}, NEWS`;
   h.syncXComposerLink();
-  const tags = new URL(h.xComposerLink.href).searchParams.get("hashtags").split(",");
-  assert.deepEqual(tags, ["DailyMattr", "a".repeat(40), "NEWS"]);
+  assert.equal(tagLineOf(h), `#DailyMattr #${"a".repeat(40)} #NEWS`);
 });
 await check("long captions preserve the follow line and fit X's 280-character limit", () => {
   const h = harness();
   h.state.article = { tweet: `Major update ${"important details ".repeat(30)}\uD83C\uDDEE\uD83C\uDDF3` };
   h.state.keywords = "India, Politics";
   h.syncXComposerLink();
-  const url = new URL(h.xComposerLink.href);
-  const text = url.searchParams.get("text");
-  const tags = url.searchParams.get("hashtags").split(",");
-  const renderedLength = Array.from(text).length + tags.reduce((sum, tag) => sum + Array.from(tag).length + 2, 0);
-  assert.ok(renderedLength <= 280, `rendered length was ${renderedLength}`);
-  assert.match(text, /…\n\nFollow @dailymattr for more such news\.$/u);
+  const text = textOf(h);
+  // X counts the link as 23 characters whatever its real length.
+  const renderedLength = Array.from(text).length - LINK.length + 23;
+  assert.equal(renderedLength <= 280, true, `rendered length was ${renderedLength}`);
+  assert.ok(renderedLength >= 270, `caption was cut more than needed: ${renderedLength}`);
+  assert.ok(text.endsWith(`…${tail("#DailyMattr #India #Politics #News")}`));
   assert.equal(text.includes("\uFFFD"), false);
 });
 await check("falls back to the base headline, never the selected extra page", () => {
@@ -167,7 +186,7 @@ await check("falls back to the base headline, never the selected extra page", ()
   for (const article of [null, { tweet: "  " }, { tweet: {} }]) {
     h.state.article = article;
     h.syncXComposerLink();
-    assert.equal(new URL(h.xComposerLink.href).searchParams.get("text"), `Base poster\n\n${h.X_FOLLOW_LINE}`);
+    assert.equal(textOf(h), `Base poster${tail("#DailyMattr #News")}`);
     assert.equal(h.activePageId, "story");
   }
 });
@@ -176,7 +195,7 @@ await check("latest text is read for click, middle-click, keyboard focus and con
   for (const event of ["click", "auxclick", "contextmenu", "focus"]) {
     h.state.article = { tweet: `New caption for ${event}` };
     h.handlers.get(event)();
-    assert.equal(new URL(h.xComposerLink.href).searchParams.get("text"), `${h.state.article.tweet}\n\n${h.X_FOLLOW_LINE}`);
+    assert.equal(textOf(h), `${h.state.article.tweet}${tail("#DailyMattr #News")}`);
   }
 });
 await check("clearing the post removes previous text from the link", () => {
@@ -239,7 +258,7 @@ await check("unsupported clipboard does not render or break the redirect", async
   assert.equal(h.renders.length, 0);
   assert.match(h.statuses.at(-1).message, /isn't supported/);
   h.handlers.get("click")();
-  assert.equal(new URL(h.xComposerLink.href).searchParams.get("text"), `Base poster\n\n${h.X_FOLLOW_LINE}`);
+  assert.equal(textOf(h), `Base poster${tail("#DailyMattr #News")}`);
 });
 await check("blank poster does not copy or download", async () => {
   const h = harness();
