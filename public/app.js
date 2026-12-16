@@ -1603,24 +1603,88 @@ const xDownloadStatus = document.getElementById("x-download-status");
 const xComposerLink = document.querySelector(".preview-card-x-link");
 const xCopyImageBtn = document.getElementById("x-copy-image-btn");
 const X_POST_LIMIT = 280;
-const X_FOLLOW_LINE = "Follow @dailymattr for more such news.";
+const X_FOLLOW_LINE = "Follow @dailymattr_news for more such news.";
 // Shared with every X post; X shortens any link to a 23-character t.co URL.
 const X_SHARE_LINK = "https://get.dailymattr.com/r/twitter";
 const X_LINK_LENGTH = 23;
 
-function xHashtags(view) {
-  const tags = ["DailyMattr"];
-  const seen = new Set(tags.map((tag) => tag.toLowerCase()));
-  const candidates = String(view.keywords || "").split(/[#,\n]+/);
+const X_STORY_TAG_LIMIT = 3;
+const X_HEADLINE_STOP_WORDS = new Set([
+  "a", "an", "the", "and", "or", "but", "of", "in", "on", "at", "to", "for", "by",
+  "with", "from", "into", "over", "under", "after", "before", "about", "as", "is",
+  "are", "was", "were", "be", "has", "have", "had", "its", "it", "this", "that",
+  "these", "those", "his", "her", "their", "how", "why", "what", "who", "when",
+  "where", "which", "watch", "breaking", "live", "exclusive", "update", "news",
+  "says", "said", "asks", "amid", "against", "following", "more", "than", "new",
+  // Headline openers that are emphasis, not names.
+  "massive", "heavy", "huge", "major", "big", "top", "key", "shocking", "viral",
+  "latest", "first", "several", "many", "two", "three", "now", "just",
+]);
 
-  for (const candidate of candidates) {
-    const tag = candidate.trim().replace(/[^\p{L}\p{N}_]+/gu, "").slice(0, 40);
-    if (!tag || seen.has(tag.toLowerCase())) continue;
+// Story hashtags from the headline, best first: short forms (SC, BNS), then
+// names (India, Aurora; "Supreme Court" → SupremeCourt), then long key words.
+function headlineHashtags(headline) {
+  const acronyms = [];
+  const names = [];
+  const opening = []; // a capitalised first word may be a name or just the sentence start
+  const words = [];
+  const phrases = String(headline || "").split(/[,;:!?.()"'“”‘’|–—]+|\s-\s/);
+  phrases.forEach((phrase, phraseIndex) => {
+    const tokens = phrase.split(/[\s\-/]+/).map((t) => t.replace(/[^\p{L}\p{N}]+/gu, "")).filter(Boolean);
+    let run = [];
+    let runStartsHeadline = false;
+    const flush = () => {
+      if (run.length) (runStartsHeadline && run.length === 1 ? opening : names).push(run.join(""));
+      run = [];
+    };
+    tokens.forEach((token, i) => {
+      const lower = token.toLowerCase();
+      if (/^[A-Z][A-Z0-9]{1,5}$/.test(token)) {
+        flush();
+        acronyms.push(token);
+      } else if (/^\p{Lu}\p{Ll}+$/u.test(token) && !X_HEADLINE_STOP_WORDS.has(lower)) {
+        if (!run.length) runStartsHeadline = phraseIndex === 0 && i === 0;
+        run.push(token);
+      } else {
+        flush();
+        if (token.length >= 7 && /^\p{Ll}+$/u.test(token) && !X_HEADLINE_STOP_WORDS.has(lower)) words.push(lower);
+      }
+    });
+    flush();
+  });
+  // Plain words are a last resort: only enough of them to reach two tags.
+  const named = [...acronyms, ...names, ...opening];
+  return [...named, ...words.slice(0, Math.max(0, 2 - named.length))];
+}
+
+function xHashtags(view) {
+  const tags = ["dailymattr"];
+  const seen = new Set(tags.map((tag) => tag.toLowerCase()));
+  const tweet = typeof view.article?.tweet === "string" ? view.article.tweet : "";
+  // The AI tweet's own hashtags already show in the post body: never repeat one.
+  const tweetTags = (tweet.match(/#[\p{L}\p{N}_]+/gu) || []).map((tag) => tag.slice(1).toLowerCase());
+  for (const tag of tweetTags) seen.add(tag);
+  const add = (candidate) => {
+    const tag = String(candidate).trim().replace(/[^\p{L}\p{N}_]+/gu, "").slice(0, 40);
+    // #News always closes the line, so a "news" keyword waits for that slot.
+    if (!tag || /^\d+$/.test(tag) || tag.toLowerCase() === "news" || seen.has(tag.toLowerCase())) return;
     tags.push(tag);
     seen.add(tag.toLowerCase());
-    if (tags.length >= 3) break;
+  };
+
+  // The writer's keywords first; then, unless the AI tweet already carries
+  // its own story hashtags, fill up from the headline.
+  for (const candidate of String(view.keywords || "").split(/[#,\n]+/)) {
+    if (tags.length > X_STORY_TAG_LIMIT) break;
+    add(candidate);
   }
-  if (!seen.has("news")) tags.push("News");
+  if (tweetTags.length < 2) {
+    for (const candidate of headlineHashtags(cleanHeadlineForPublish(view.headline))) {
+      if (tags.length > X_STORY_TAG_LIMIT) break;
+      add(candidate);
+    }
+  }
+  tags.push("News");
   return tags;
 }
 
@@ -1633,8 +1697,19 @@ function truncateXPostText(value, limit) {
   return clean.replace(/[\s,;:!?.-]+$/u, "") + "…";
 }
 
+// The AI tweet is written for Shortly and carries "Follow @SHORTLY__NEWS for
+// more 👇". X posts from Pix follow @dailymattr_news only, so drop any Shortly line.
+function xTweetForDailyMattr(tweet) {
+  return String(tweet)
+    .split("\n")
+    .filter((line) => !/@shortly_*news\b/i.test(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function xPostText(view, hashtags = xHashtags(view)) {
-  const tweet = typeof view.article?.tweet === "string" ? view.article.tweet.trim() : "";
+  const tweet = typeof view.article?.tweet === "string" ? xTweetForDailyMattr(view.article.tweet) : "";
   const main = tweet || cleanHeadlineForPublish(view.headline);
   if (!main) return "";
   // X appends its url and hashtags parameters inline with spaces, so the link
