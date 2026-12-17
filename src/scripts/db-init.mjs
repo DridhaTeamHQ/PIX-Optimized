@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { configureDb, ensureSchema, ping, query, closeDb, describeConnectionError, envConnectionString } from "../../lib/db.js";
+import { ensureAiSchema } from "../../lib/ai-writer.js";
 
 loadDotEnv();
 
@@ -40,6 +41,8 @@ console.log(`✓ Connected (server time ${health.at?.toISOString?.() || health.a
 try {
   await ensureSchema();
   console.log("✓ Table pix_posts is ready");
+  await ensureAiSchema();
+  console.log("✓ AI Content Writer tables ready (pix_ai_sources, pix_ai_settings, pix_ai_style, pix_ai_runs)");
 
   const { rows } = await query(
     `select count(*)::int as posts,

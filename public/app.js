@@ -9648,7 +9648,13 @@ function renderWriterRoster() {
     // counts verdicts recorded — it never sent anything and "not yet decided"
     // belongs to nobody in particular — hence the dashes.
     const sent = Number(row.sent_count) || 0;
-    const awaiting = Number(row.pending_count) || 0;
+    /* On a QA row these three describe that reviewer's OWN posts, not the
+       queue they worked: several reviewers write as well, and until now their
+       output appeared on the Writers board and nowhere on their own row.
+       Pending and Approved % were em dashes here for exactly that reason —
+       they are questions about output, which a verdict count cannot answer. */
+    const awaiting = isQa ? (Number(row.written_pending) || 0) : (Number(row.pending_count) || 0);
+    const written = Number(row.written_count) || 0;
     // Writers count posts created today; QA rows count verdicts recorded
     // today. Both values come from the same India-midnight SQL window.
     const today = Number(row.today_count) || 0;
@@ -9656,7 +9662,9 @@ function renderWriterRoster() {
     // in the row rather than the server's approval_rate so it can never
     // disagree with the columns either side of it. A writer with nothing sent
     // has no rate — 0% would read as a verdict nobody made.
-    const rate = sent ? Math.round((approved / sent) * 100) : null;
+    const rate = isQa
+      ? (written ? Math.round(((Number(row.written_approved) || 0) / written) * 100) : null)
+      : (sent ? Math.round((approved / sent) * 100) : null);
     /* Output over the last seven days. A lifetime total tells you who has
        been here longest; this tells you who is producing now, which is the
        question anyone actually asks of a roster. The arrow compares it with
@@ -9683,8 +9691,9 @@ function renderWriterRoster() {
         }</span>
         <span class="roster-cell roster-approved">${formatCount(approved)}</span>
         <span class="roster-cell roster-rejected">${formatCount(rejected)}</span>
-        <span class="roster-cell roster-awaiting">${isQa ? "—" : formatCount(awaiting)}</span>
-        <span class="roster-cell roster-rate">${isQa || rate === null ? "—" : `${rate}%`}</span>
+        ${isQa ? `<span class="roster-cell roster-written" title="Posts this reviewer wrote and sent for approval">${formatCount(written)}</span>` : ""}
+        <span class="roster-cell roster-awaiting">${formatCount(awaiting)}</span>
+        <span class="roster-cell roster-rate">${rate === null ? "—" : `${rate}%`}</span>
       </div>
     `;
   }).join("");
@@ -9698,11 +9707,15 @@ function renderWriterRoster() {
       <span class="roster-cell">${isQa ? "Published" : "Total sent"}</span>
       <span class="roster-cell">Approved</span>
       <span class="roster-cell">Rejected</span>
+      ${isQa ? `<span class="roster-cell" title="Posts this reviewer wrote">Written</span>` : ""}
       <span class="roster-cell">Pending</span>
       <span class="roster-cell">Approved %</span>
     </div>
     ${body}
   `;
+  /* QA carries one column more than Writers — the reviewer's own output —
+     so the list's track count has to follow the mode, not sit fixed at 7. */
+  analyticsRosterList.classList.toggle("has-written", isQa);
 }
 
 function setWriterRoster(rows, qaRows, awaitingTotal = 0) {
@@ -17138,7 +17151,12 @@ if (reviewSearchInput) {
    Day and week figures come from the server, which counts the whole library;
    the verdict split is derived from the rows on screen and describes exactly
    what is listed below. */
-function renderReviewStats({ counts, approved, rejected, awaiting, drafts, published, total, filtered }) {
+window.rerenderReviewStats = () => {
+  if (renderReviewStats._last && document.body.classList.contains("view-review")) renderReviewStats(renderReviewStats._last);
+};
+function renderReviewStats(args) {
+  renderReviewStats._last = args;
+  const { counts, approved, rejected, awaiting, drafts, published, total, filtered } = args;
   const host = document.getElementById("review-list");
   if (!host) return;
   let strip = document.getElementById("review-stats");
@@ -17146,7 +17164,10 @@ function renderReviewStats({ counts, approved, rejected, awaiting, drafts, publi
     strip = document.createElement("div");
     strip.id = "review-stats";
     strip.className = "review-stats";
-    host.parentNode.insertBefore(strip, host);
+    // Above the AI Content Writer panel when it is there, so the tiles stay
+    // with the filters and the panel sits directly over the article list.
+    const anchor = document.getElementById("ai-writer-panel") || host;
+    anchor.parentNode.insertBefore(strip, anchor);
   }
 
   /* First paint can beat the counts request — the view opens, the list loads,
@@ -17178,7 +17199,24 @@ function renderReviewStats({ counts, approved, rejected, awaiting, drafts, publi
      permanent zero to explain. */
   const alsoWrites = reviewer && (Number(counts?.written_week) || Number(counts?.written_total));
 
-  const own = reviewer
+  /* AI Articles mode lists the AI writer's posts, so the writing tiles count
+     the AI writer's work, not the reviewer's own (which read 0 beside "4
+     written in 24h"). Reviewing and publishing tiles stay personal. */
+  const aiOnly = typeof window.aiReviewScope === "function" && window.aiReviewScope() === "only";
+  const ai = window.aiWriterTotals;
+  const own = reviewer && aiOnly
+    ? [
+        tile("Reviewed today", counts?.reviewed_today, "",
+             "Posts you approved or rejected today. A post you did both to counts once."),
+        tile("Published today", counts?.published_today, "published",
+             "Sent to DailyMattr by you today"),
+        tile("AI written today", ai?.written_today ?? 0, "",
+             "Articles the AI Content Writer handed to QA today (IST)"),
+        tile("Reviewed this week", counts?.reviewed_week),
+        tile("AI written this week", ai?.written_week ?? 0, "",
+             "Articles the AI Content Writer handed to QA in the last 7 days"),
+      ]
+    : reviewer
     ? [
         tile("Reviewed today", counts?.reviewed_today, "",
              "Posts you approved or rejected today. A post you did both to counts once."),
@@ -17237,6 +17275,11 @@ async function loadReviewQueue() {
   if (reviewStatuses.size) params.set("status", [...reviewStatuses].join(","));
   const term = (reviewSearchInput?.value || "").trim();
   if (term) params.set("q", term);
+  // AI Content Writer posts live behind their own button (public/ai-writer.js).
+  if (typeof window.aiReviewScope === "function") {
+    const scope = window.aiReviewScope();
+    if (scope) params.set("ai", scope);
+  }
   const { from, to } = reviewDateBounds();
   if (from) params.set("from", from);
   if (to) params.set("to", to);
@@ -17699,6 +17742,10 @@ function renderReviewItem(post) {
     actions.append(del);
   }
   li.append(main, actions);
+  // AI Content Writer badge + Rewrite (public/ai-writer.js).
+  if (typeof window.decorateAiReviewItem === "function") {
+    try { window.decorateAiReviewItem(post, li, main, actions); } catch { /* never break the queue */ }
+  }
   return li;
 }
 

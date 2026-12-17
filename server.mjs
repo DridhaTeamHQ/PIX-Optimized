@@ -53,6 +53,13 @@ import {
 } from "./lib/scrape.js";
 import { brevoConfig, sendBrevoEmail } from "./lib/brevo.js";
 import {
+  getWriterStatus, addSource as addAiSource, removeSource as removeAiSource,
+  trainStyle as trainAiStyle, runWriter as runAiWriter, rewritePost as rewriteWithAi, getDashboard as aiWriterDashboard,
+  startAiWriterSchedule, configureAiWriter, getSettings as getAiSettings, saveSettings as saveAiSettings,
+  setSettingDefaults as setAiSettingDefaults, isRunning as aiWriterRunning,
+  stopWriter as stopAiWriter, liveRun as aiWriterLiveRun,
+} from "./lib/ai-writer.js";
+import {
   addRecipients, claimReportRun, deleteRecipient, finishReportRun, lastReportRun, listRecipients,
   updateRecipient,
 } from "./lib/report-recipients.js";
@@ -331,8 +338,8 @@ function assetVersion(...relPaths) {
 
 // Computed once per process. The files cannot change under a running
 // container, and `node --watch` restarts the process on edit in dev.
-const ASSET_V = assetVersion("app.js", "styles.css");
-const assetMtimeMs = ["app.js", "styles.css"].reduce((newest, rel) => {
+const ASSET_V = assetVersion("app.js", "styles.css", "ai-writer.js");
+const assetMtimeMs = ["app.js", "styles.css", "ai-writer.js"].reduce((newest, rel) => {
   try { return Math.max(newest, statSync(join(root, rel)).mtimeMs); } catch { return newest; }
 }, 0);
 console.log(`\u2713 asset version ${ASSET_V}`);
@@ -345,6 +352,7 @@ const APP_ROUTES = new Set(["/article", "/review", "/analytics", "/writers", "/a
 function withAssetVersion(html) {
   return html
     .replace(/(<script[^>]+src=")\.\/app\.js(")/g, `$1./app.js?v=${ASSET_V}$2`)
+    .replace(/(<script[^>]+src=")\.\/ai-writer\.js(")/g, `$1./ai-writer.js?v=${ASSET_V}$2`)
     .replace(/(<link[^>]+href=")\.\/styles\.css(")/g, `$1./styles.css?v=${ASSET_V}$2`);
 }
 
@@ -594,6 +602,11 @@ const server = http.createServer(async (req, res) => {
 
   if (req.url?.startsWith("/api/report-recipients") || req.url?.startsWith("/api/reports/")) {
     await handleReports(req, res);
+    return;
+  }
+
+  if (req.url?.startsWith("/api/ai-writer")) {
+    await handleAiWriter(req, res);
     return;
   }
 
@@ -2921,6 +2934,87 @@ const reportDeps = {
 };
 
 startDailyReportSchedule(reportDeps);
+
+/* ── AI Content Writer ──
+   Writes trending/breaking stories from QA's source links into the Review
+   queue as "AI Content Writer". It never publishes: QA does. Every route is
+   reviewer-only — the writer spends OpenAI money and files posts. */
+const aiWriterDeps = {
+  getMeta: async () => {
+    const meta = await fetchDailyMattrMeta(dailyMattrConfig());
+    return { categories: meta.categories || [], states: meta.states || [] };
+  },
+  onUsage: meterText,
+};
+configureAiWriter({ apiKey: env("OPENAI_API_KEY"), model: env("AI_WRITER_MODEL"), name: env("AI_WRITER_NAME") });
+/* Frequency and stories-per-visit are chosen by QA on the Review page and
+   stored in pix_ai_settings. These env vars only set the starting defaults
+   until QA picks something. */
+setAiSettingDefaults({
+  interval_min: env("AI_WRITER_INTERVAL_MIN") === "" ? 60 : Math.max(0, Number(env("AI_WRITER_INTERVAL_MIN")) || 0),
+  max_per_run: Math.min(20, Math.max(1, Number(env("AI_WRITER_MAX_PER_RUN")) || 5)),
+});
+if (dbConfigured() && env("OPENAI_API_KEY")) {
+  startAiWriterSchedule(aiWriterDeps);
+}
+
+async function handleAiWriter(req, res) {
+  const user = await currentUser(req);
+  if (!user) return sendJson(res, 401, { error: "Sign in first." });
+  if (!canReview(user.role)) return sendJson(res, 403, { error: "The AI Content Writer is managed by QA." });
+  if (!dbConfigured()) return sendJson(res, 503, { error: "No database configured." });
+  const url = new URL(req.url, "http://local");
+  const path = url.pathname;
+  try {
+    if (req.method === "GET" && path === "/api/ai-writer/status") {
+      return sendJson(res, 200, await getWriterStatus());
+    }
+    if (req.method === "GET" && path === "/api/ai-writer/dashboard") {
+      return sendJson(res, 200, await aiWriterDashboard());
+    }
+    if (req.method === "POST" && path === "/api/ai-writer/stop") {
+      const stopped = await stopAiWriter(user.username);
+      return sendJson(res, 200, { stopping: stopped, message: stopped ? "Stopping this run of article writing. Automatic visits keep their schedule." : "The AI Writer is not writing right now." });
+    }
+    if (req.method === "POST" && path === "/api/ai-writer/settings") {
+      const body = await readJson(req, { limit: 2_000 });
+      const settings = await saveAiSettings({ interval_min: body?.intervalMin, max_per_run: body?.maxPerRun, states: body?.states }, user.username);
+      return sendJson(res, 200, { settings });
+    }
+    if (req.method === "POST" && path === "/api/ai-writer/sources") {
+      const body = await readJson(req, { limit: 10_000 });
+      const source = await addAiSource({ ...body, by: user.username });
+      return sendJson(res, 200, { source });
+    }
+    if (req.method === "DELETE" && path === "/api/ai-writer/sources") {
+      await removeAiSource(url.searchParams.get("id"));
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && path === "/api/ai-writer/train") {
+      const style = await trainAiStyle({ onUsage: meterText });
+      return sendJson(res, 200, { trainedOn: style.trained_on, trainedAt: style.created_at, stats: style.profile.stats, guide: style.profile.guide });
+    }
+    if (req.method === "POST" && path === "/api/ai-writer/run") {
+      const body = await readJson(req, { limit: 1_000 }).catch(() => ({}));
+      if (aiWriterRunning() || await aiWriterLiveRun()) return sendJson(res, 409, { error: "The AI Content Writer is already visiting the sources — wait for it to finish." });
+      const max = Math.min(20, Math.max(1, Number(body?.max) || (await getAiSettings()).max_per_run));
+      // A run reads many pages; answer now and let the panel poll status.
+      runAiWriter({ max, trigger: `manual:${user.username}`, ...aiWriterDeps })
+        .then((r) => console.log(`[ai-writer] run by ${user.username}: ${r.written.length} written`))
+        .catch((err) => console.warn(`[ai-writer] run failed: ${err.message}`));
+      return sendJson(res, 202, { started: true });
+    }
+    if (req.method === "POST" && path === "/api/ai-writer/rewrite") {
+      const body = await readJson(req, { limit: 10_000 });
+      const result = await rewriteWithAi(String(body?.id || ""), { instructions: body?.instructions || "", by: user.username, ...aiWriterDeps });
+      return sendJson(res, 200, result);
+    }
+    return sendJson(res, 404, { error: "Unknown AI writer route." });
+  } catch (err) {
+    console.warn("[ai-writer]", err.message);
+    return sendJson(res, err.status || 500, { error: err.message || "AI writer failed." });
+  }
+}
 
 function readRawBody(req, limit) {
   return new Promise((resolve, reject) => {

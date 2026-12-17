@@ -1168,6 +1168,7 @@
         <p class="desc" id="review-desc">Every post the writers have saved. Open one to edit and publish it, or send it back with Reject.</p>
       </header>
 
+
       <div class="review-toolbar">
         <!-- qa-only moved off the bar and onto the three queue tabs. It used to
              sit on the container, which hid every filter from writers — Drafts
@@ -1197,6 +1198,9 @@
         </div>
         <!-- Searches server-side, so it reaches past the 100-row page rather
              than filtering only what is already on screen. -->
+        <button type="button" class="ai-articles-toggle qa-only" id="ai-articles-toggle" aria-pressed="false" title="Show only the stories written by the AI Content Writer">
+          ✨ AI Articles <span class="ai-articles-count" id="ai-articles-count" hidden></span>
+        </button>
         <label class="review-search">
           <input type="search" id="review-search" placeholder="Search headline, writer or source…" />
         </label>
@@ -1228,6 +1232,83 @@
           <button type="button" class="btn-ghost" id="review-bulk-clear" hidden>Clear</button>
         </div>
       </div>
+      <!-- AI Content Writer: shown in AI Articles view. QA fetches articles on
+           demand, picks how often the writer visits the sources, and manages
+           sources/training below. Its posts land in the list underneath. -->
+      <section class="ai-writer-panel qa-only" id="ai-writer-panel" hidden>
+        <div class="ai-writer-head">
+          <div class="ai-writer-heading">
+            <span class="ai-writer-title">✨ <span id="ai-writer-name">AI Content Writer</span></span>
+            <span class="ai-writer-summary" id="ai-writer-summary">Loading…</span>
+          </div>
+          <div class="ai-writer-controls">
+            <!-- AI Writer: visit the sources now. Stop: halt a run in progress
+                 (any server's) after the story in hand. -->
+            <div class="ai-writer-runbox">
+              <button type="button" class="ai-get-btn" id="ai-writer-run" title="Visit the sources now and write the latest trending and breaking stories">⚡ AI Writer</button>
+              <button type="button" class="ai-stop-btn" id="ai-writer-stop" title="Stop writing articles now. Only this run stops — automatic visits keep their schedule." hidden>■ Stop</button>
+            </div>
+            <!-- Settings: nothing saves until Acknowledge is pressed; then all
+                 three are saved together and a confirmation pops up. -->
+            <div class="ai-writer-settings" id="ai-writer-settings">
+              <div class="ai-writer-settings-row">
+                <label class="ai-writer-field">Visit sources
+                  <select id="ai-writer-interval">
+                    <option value="30">every 30 min</option>
+                    <option value="60">every 1 hour</option>
+                    <option value="120">every 2 hours</option>
+                    <option value="240">every 4 hours</option>
+                    <option value="360">every 6 hours</option>
+                    <option value="720">every 12 hours</option>
+                    <option value="1440">once a day</option>
+                    <option value="custom">custom…</option>
+                    <option value="0">manual only</option>
+                  </select>
+                </label>
+                <label class="ai-writer-field" id="ai-writer-custom-wrap" hidden>every
+                  <input type="number" id="ai-writer-custom" min="10" max="1440" step="5" placeholder="45" /> min
+                </label>
+                <label class="ai-writer-field">Max stories per visit
+                  <input type="number" id="ai-writer-max" min="1" max="20" value="5" />
+                </label>
+              </div>
+              <!-- Which states' sources a visit scrapes: All, one, or several. -->
+              <div class="ai-writer-states" id="ai-writer-states" role="group" aria-label="States to scrape"></div>
+              <div class="ai-writer-settings-foot">
+                <span class="ai-writer-dirty" id="ai-writer-dirty" hidden>Unsaved changes</span>
+                <button type="button" class="ai-ack-btn" id="ai-writer-ack">✓ Acknowledge</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="ai-writer-next" id="ai-writer-next"></p>
+        <p class="status-text" id="ai-writer-status" role="status" aria-live="polite"></p>
+        <!-- AI Writer dashboard: last/next scrape, today's pipeline, the story
+             feed and source health. Drawn by ai-writer.js from /api/ai-writer/dashboard. -->
+        <div class="ai-dash" id="ai-dash"></div>
+
+        <details class="ai-writer-more" id="ai-writer-more">
+          <summary>Sources, training &amp; run history</summary>
+          <div class="ai-writer-body">
+            <h3>Source links</h3>
+            <p class="desc">Section pages or RSS feeds to visit. A story carried by several sources at once ranks as trending. Add a state to a source to make it a state desk.</p>
+            <form class="ai-writer-add" id="ai-writer-add">
+              <input type="url" id="ai-writer-url" placeholder="https://… (page or RSS feed)" required />
+              <input type="text" id="ai-writer-label" placeholder="Label (optional)" />
+              <input type="text" id="ai-writer-state" placeholder="State (optional)" />
+              <input type="text" id="ai-writer-category" placeholder="Category (optional)" />
+              <button type="submit" class="btn-ghost">Add source</button>
+            </form>
+            <ul class="ai-writer-sources" id="ai-writer-sources"></ul>
+
+            <h3>What it learned <button type="button" class="btn-ghost" id="ai-writer-train">Retrain on last 24h</button></h3>
+            <div class="ai-writer-style" id="ai-writer-style"></div>
+
+            <h3>Recent runs</h3>
+            <ul class="ai-writer-runs" id="ai-writer-runs"></ul>
+          </div>
+        </details>
+      </section>
       <ul class="review-list" id="review-list"></ul>
     </div>
   </section>
@@ -1832,6 +1913,7 @@
   </dialog>
 
   <script src="./app.js"></script>
+  <script src="./ai-writer.js"></script>
       </div><!-- /.cms-body -->
     </div><!-- /.cms-main -->
   </div><!-- /.cms-layout -->
