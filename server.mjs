@@ -64,7 +64,9 @@ import {
   updateRecipient,
 } from "./lib/report-recipients.js";
 import { cleanEmail, cleanName, recipientsFromFile } from "./lib/recipient-file.js";
-import { REPORT_HOUR_IST, reportDateFor, sendDailyReport, startDailyReportSchedule } from "./lib/daily-report.js";
+import { REPORT_HOUR_IST, buildReportData, reportDateFor, sendDailyReport, startDailyReportSchedule } from "./lib/daily-report.js";
+import { configureWhatsAppStore } from "./lib/whatsapp-store.js";
+import { createWhatsAppApi } from "./lib/whatsapp-api.js";
 
 const root = join(process.cwd(), "public");
 const port = Number(process.env.PORT || 3000);
@@ -338,8 +340,8 @@ function assetVersion(...relPaths) {
 
 // Computed once per process. The files cannot change under a running
 // container, and `node --watch` restarts the process on edit in dev.
-const ASSET_V = assetVersion("app.js", "styles.css", "ai-writer.js");
-const assetMtimeMs = ["app.js", "styles.css", "ai-writer.js"].reduce((newest, rel) => {
+const ASSET_V = assetVersion("app.js", "styles.css", "ai-writer.js", "whatsapp.js");
+const assetMtimeMs = ["app.js", "styles.css", "ai-writer.js", "whatsapp.js"].reduce((newest, rel) => {
   try { return Math.max(newest, statSync(join(root, rel)).mtimeMs); } catch { return newest; }
 }, 0);
 console.log(`\u2713 asset version ${ASSET_V}`);
@@ -347,12 +349,13 @@ console.log(`\u2713 asset version ${ASSET_V}`);
 /* Paths that serve the app shell, one per screen. Keep in step with
    VIEW_PATHS in public/app.js. No trailing slash: index.html links its assets
    as "./app.js", which would then resolve under the route. */
-const APP_ROUTES = new Set(["/article", "/review", "/analytics", "/writers", "/ai-usage"]);
+const APP_ROUTES = new Set(["/article", "/review", "/analytics", "/writers", "/ai-usage", "/whatsapp"]);
 
 function withAssetVersion(html) {
   return html
     .replace(/(<script[^>]+src=")\.\/app\.js(")/g, `$1./app.js?v=${ASSET_V}$2`)
     .replace(/(<script[^>]+src=")\.\/ai-writer\.js(")/g, `$1./ai-writer.js?v=${ASSET_V}$2`)
+    .replace(/(<script[^>]+src=")\.\/whatsapp\.js(")/g, `$1./whatsapp.js?v=${ASSET_V}$2`)
     .replace(/(<link[^>]+href=")\.\/styles\.css(")/g, `$1./styles.css?v=${ASSET_V}$2`);
 }
 
@@ -605,6 +608,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (apiPath === "/api/whatsapp" || apiPath.startsWith("/api/whatsapp/")) {
+    await handleWhatsApp(req, res);
+    return;
+  }
+
   if (req.url?.startsWith("/api/ai-writer")) {
     await handleAiWriter(req, res);
     return;
@@ -752,7 +760,9 @@ server.listen(port, () => {
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, () => {
     console.log(`${signal} received — finishing in-flight requests…`);
-    server.close(() => process.exit(0));
+    // Hand WhatsApp back first, so the next container can connect at once.
+    const released = whatsApp.shutdown().catch(() => {});
+    server.close(() => released.then(() => process.exit(0)));
     // Don't hang forever if a client keeps the socket open.
     setTimeout(() => process.exit(0), 15000).unref();
   });
@@ -2934,6 +2944,47 @@ const reportDeps = {
 };
 
 startDailyReportSchedule(reportDeps);
+
+/* ── WhatsApp work report ──
+   The WhatsApp Setting page: link a number, choose numbers and groups, and
+   send each writer's and QA's work to them daily — see lib/whatsapp-api.js.
+   Admin only. DAILY_REPORT_DISABLED covers it too: such a server can link and
+   "Send now", but neither connects by itself nor runs the schedule. */
+configureWhatsAppStore({
+  sessionSecret: env("WHATSAPP_SESSION_SECRET"),
+  url: env("SUPABASE_POOLER_URL", "SUPABASE_DIRECT_CONNECTION_URL", "DATABASE_URL", "SUPABASE_DB_URL"),
+});
+const whatsApp = createWhatsAppApi({
+  automatic: !dailyReportDisabled,
+  listUsers,
+  getBreakdown: async (date) => {
+    const [analytics, categoryNames] = await Promise.all([
+      reportDeps.getAnalytics(date), reportCategoryNames().catch(() => new Map()),
+    ]);
+    return buildReportData({ date, analytics, categoryNames });
+  },
+});
+if (dbConfigured()) whatsApp.start();
+
+async function handleWhatsApp(req, res) {
+  const user = await currentUser(req);
+  if (!user) { sendJson(res, 401, { error: "Sign in first." }); return; }
+  if (!isAdmin(user.role)) { sendJson(res, 403, { error: "Only an admin can manage WhatsApp." }); return; }
+  if (!dbConfigured()) { sendJson(res, 503, { error: "The database is not configured." }); return; }
+  const parsed = new URL(req.url, "http://localhost");
+  let body = {};
+  if (req.method === "POST") {
+    try { body = await readJson(req, { limit: 50_000 }); } catch (err) {
+      sendJson(res, err.status || 400, { error: "That request could not be read." });
+      return;
+    }
+  }
+  const result = await whatsApp.handle({
+    method: req.method, path: parsed.pathname.replace(/\/+$/, ""), params: parsed.searchParams,
+    body, by: user.displayName || user.username || null,
+  });
+  sendJson(res, result.status, result.body);
+}
 
 /* ── AI Content Writer ──
    Writes trending/breaking stories from QA's source links into the Review

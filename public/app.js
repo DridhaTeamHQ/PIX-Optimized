@@ -10455,6 +10455,7 @@ const CMS_VIEW_TITLES = {
   analytics: { title: "Analytics", crumb: "Analytics" },
   writers:   { title: "Content Writers", crumb: "Writers" },
   imageai:   { title: "AI Image Usage", crumb: "AI Usage" },
+  whatsapp:  { title: "WhatsApp Setting", crumb: "WhatsApp Setting" },
 };
 
 function syncCmsHeader(view) {
@@ -11082,6 +11083,7 @@ const VIEW_PATHS = {
   analytics: "/analytics",
   writers:   "/writers",
   imageai:   "/ai-usage",
+  whatsapp:  "/whatsapp",
 };
 
 function viewFromPath(pathname) {
@@ -11094,7 +11096,7 @@ let currentView = "poster";
 function setView(view, { replace = false } = {}) {
   const requested = view;
   // Signed out, there is nothing to list.
-  if ((view === "review" || view === "analytics" || view === "writers" || view === "imageai") && !state.user) view = "poster";
+  if ((view === "review" || view === "analytics" || view === "writers" || view === "imageai" || view === "whatsapp") && !state.user) view = "poster";
   // Analytics and Writers are QA-only; a writer landing here (stale tab, deep
   // link) goes home. The server refuses them too — this is only the redirect.
   if (view === "analytics" && !canReviewRole(state.user?.role)) view = "poster";
@@ -11103,6 +11105,7 @@ function setView(view, { replace = false } = {}) {
   if (view === "writers" && !isAdminRole(state.user?.role)) view = "poster";
   // AI Usage is the admin's too, for the same reason. The server refuses it as well.
   if (view === "imageai" && !isAdminRole(state.user?.role)) view = "poster";
+  if (view === "whatsapp" && !isAdminRole(state.user?.role)) view = "poster";
 
   currentView = view;
   // A refused route is replaced, not pushed, so Back does not lead to it again.
@@ -11118,11 +11121,14 @@ function setView(view, { replace = false } = {}) {
   document.body.classList.toggle("view-analytics", view === "analytics");
   document.body.classList.toggle("view-writers", view === "writers");
   document.body.classList.toggle("view-imageai", view === "imageai");
+  document.body.classList.toggle("view-whatsapp", view === "whatsapp");
   if (articleView) articleView.hidden = view !== "article";
   if (reviewView) reviewView.hidden = view !== "review";
   if (analyticsView) analyticsView.hidden = view !== "analytics";
   if (writersView) writersView.hidden = view !== "writers";
   if (imageAiView) imageAiView.hidden = view !== "imageai";
+  const whatsAppView = document.getElementById("whatsapp-view");
+  if (whatsAppView) whatsAppView.hidden = view !== "whatsapp";
   if (viewTabs) {
     viewTabs.querySelectorAll(".view-tab").forEach(t => {
       const active = t.dataset.view === view;
@@ -11137,6 +11143,8 @@ function setView(view, { replace = false } = {}) {
   if (view === "analytics") loadAnalytics({ force: true });
   if (view === "writers") loadWriters();
   if (view === "imageai") loadImageAi();
+  // public/whatsapp.js starts and stops its polling on this.
+  document.dispatchEvent(new CustomEvent("pix:view", { detail: view }));
 }
 
 if (viewTabs) {

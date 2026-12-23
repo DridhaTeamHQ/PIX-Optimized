@@ -1802,6 +1802,7 @@ body.view-review .cms-topbar-actions,
 body.view-analytics .cms-topbar-actions,
 body.view-writers .cms-topbar-actions,
 body.view-imageai .cms-topbar-actions,
+body.view-whatsapp .cms-topbar-actions,
 body.view-article .cms-topbar-actions {
   display: none;
 }
@@ -3991,3 +3992,72 @@ a.imageai-shot:hover img {
 
 #voice-summary-status.error { color: var(--danger, #e5484d); }
 #voice-summary-status.success { color: var(--success, #3fb950); }
+
+/* ═══ WhatsApp Setting (admin) ═════════════════════════════════════════════
+   Cards, rows and messages are the Analytics and report-list ones; this is
+   only the page's own layout, its switches and the message preview. */
+.wa-shell { display: grid; gap: 14px; }
+.wa-shell[hidden], .wa-shell [hidden] { display: none !important; }
+.wa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.wa-card { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.wa-card .analytics-card-head { margin: 0; align-items: flex-start; }
+.wa-add { gap: 24px; }
+.wa-add form { display: grid; gap: 8px; align-content: start; }
+.wa-shell .field { margin: 0; }
+.wa-shell .report-hint { margin: 0; }
+.wa-inline-btn { width: auto; min-height: 40px; padding: 0 18px; justify-self: start; }
+.wa-note { margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--hairline); color: var(--text-muted); font-size: 0.74rem; line-height: 1.5; }
+
+.wa-link { display: grid; gap: 12px; justify-items: start; }
+.wa-link .field { width: min(100%, 300px); }
+.wa-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wa-qr { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+/* White in both themes: a phone cannot read a QR code on a dark ground. */
+.wa-qr img { width: 220px; height: 220px; border-radius: 12px; background: #fff; border: 1px solid var(--hairline); }
+.wa-steps { margin: 0; padding-left: 18px; flex: 1 1 180px; color: var(--text-secondary); font-size: 0.82rem; line-height: 1.7; }
+.wa-code { font: 700 1.7rem/1.2 ui-monospace, Consolas, monospace; letter-spacing: 0.12em; color: var(--text-primary); }
+.wa-text { margin: 0; color: var(--text-secondary); font-size: 0.84rem; line-height: 1.5; }
+
+.wa-settings { display: grid; gap: 12px; }
+.wa-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.wa-link input, .wa-fields input, .wa-fields select, .wa-send input {
+  width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 10px;
+  background-color: var(--surface-input); color: var(--text-primary); font: inherit; font-size: 0.84rem;
+}
+.wa-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.wa-switch-row strong { display: block; color: var(--text-primary); font-size: 0.84rem; font-weight: 650; }
+.wa-switch-row small { color: var(--text-muted); font-size: 0.74rem; }
+.wa-shell .wa-switch {
+  appearance: none; flex: none; position: relative; width: 40px; height: 23px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 999px; background: #94a3b8; cursor: pointer; transition: background 0.15s;
+}
+.wa-shell .wa-switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px;
+  border-radius: 50%; background: #fff; transition: transform 0.15s;
+}
+.wa-shell .wa-switch:checked { background: var(--green); }
+.wa-shell .wa-switch:checked::after { transform: translateX(17px); }
+.wa-shell .wa-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.wa-pick { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--hairline); font-size: 0.82rem; color: var(--text-primary); cursor: pointer; }
+.wa-pick:last-child { border-bottom: 0; }
+.wa-pick input, .wa-person input { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; accent-color: var(--accent); }
+.wa-pick span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wa-pick small { color: var(--text-muted); }
+#wa-groups { display: grid; gap: 8px; margin-top: 6px; }
+#wa-groups .report-list { max-height: 210px; }
+#wa-groups .btn-secondary, #wa-groups .btn-ghost { justify-self: start; }
+.wa-person { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
+.report-row.wa-row { grid-template-columns: minmax(0, 1fr) auto; }
+.wa-row .wa-person > span { white-space: normal; overflow-wrap: anywhere; }
+.wa-row small { color: var(--text-muted); }
+.wa-row .is-error { color: #c2410c; white-space: normal; }
+
+.wa-send { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.wa-send .field { flex: 0 1 200px; }
+.wa-send .report-hint { align-self: center; }
+.wa-preview { display: grid; gap: 10px; max-height: 420px; overflow: auto; padding: 14px; border-radius: 12px; background: var(--surface-input); border: 1px solid var(--hairline); }
+.wa-bubble { max-width: 560px; padding: 10px 14px; border-radius: 4px 12px 12px; background: var(--surface-card); border: 1px solid var(--hairline); color: var(--text-primary); font-size: 0.82rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wa-subhead { margin: 4px 0 0; color: var(--text-primary); font-size: 0.86rem; }
+
+@media (max-width: 860px) { .wa-grid { grid-template-columns: minmax(0, 1fr); } }

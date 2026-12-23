@@ -43,6 +43,8 @@ Set on the **app** service:
 | `DISABLE_GPT_IMAGE` | optional | `1` switches AI Enhance off entirely (route returns 503) |
 | `MAX_CLIP_SECONDS` | optional | `90` |
 | `MAX_UPLOAD_BYTES` | optional | `314572800` (300 MB) |
+| `WHATSAPP_SESSION_SECRET` | optional | Encrypts the saved WhatsApp login. Unset = the database password is used. Same value on every server; changing it means linking WhatsApp again |
+| `DAILY_REPORT_DISABLED` | leave unset | `1` stops the daily email and the WhatsApp schedule on that server. For local copies only |
 | `TWITTER_API_KEY` etc. | optional | only for `/api/twitter/post` |
 
 **Do not set `PORT`.** Railway injects it; hard-coding it makes the container

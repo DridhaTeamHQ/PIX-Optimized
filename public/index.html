@@ -73,6 +73,10 @@
       <path d="M5 2.5v4h5v-4M4.5 14.5v-4h7v4" fill="none" stroke="currentColor"
             stroke-width="1.5" stroke-linejoin="round"/>
     </symbol>
+    <symbol id="i-chat" viewBox="0 0 16 16">
+      <path d="M8 1.8a6.2 6.2 0 0 0-5.3 9.4L1.8 14.2l3.1-.9A6.2 6.2 0 1 0 8 1.8z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
+      <path d="M5.4 6.8h5.2M5.4 9.2h3.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+    </symbol>
     <symbol id="i-undo" viewBox="0 0 16 16">
       <path d="M3 6.5h6.2a3.8 3.8 0 1 1 0 7.6H6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/>
       <path d="M5.6 3.4L2.5 6.5l3.1 3.1" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -152,6 +156,11 @@
         <button type="button" class="view-tab admin-only" data-view="imageai" role="tab" aria-selected="false">
           <svg width="17" height="17" aria-hidden="true"><use href="#i-spark"/></svg>
           <span>AI Usage</span>
+        </button>
+        <!-- Links the number that sends everyone's daily work. Admin only. -->
+        <button type="button" class="view-tab admin-only" data-view="whatsapp" role="tab" aria-selected="false">
+          <svg width="17" height="17" aria-hidden="true"><use href="#i-chat"/></svg>
+          <span>WhatsApp Setting</span>
         </button>
       </div>
 
@@ -1704,6 +1713,116 @@
        retired AI Upscale, for older dates): counted per
        person and per post, with what each paid press cost and the picture it
        produced. Built from /api/image-actions, which refuses anyone else. -->
+  <!-- ═══ WhatsApp Setting (admin) ═══ Behaviour in whatsapp.js. -->
+  <section class="analytics-shell wa-shell" id="whatsapp-view" hidden>
+    <p class="report-message" id="wa-message" role="status" aria-live="polite"></p>
+
+    <div class="wa-grid">
+      <article class="analytics-card wa-card">
+        <div class="analytics-card-head">
+          <div>
+            <h3>WhatsApp account</h3>
+            <p class="analytics-roster-desc">The number PIX sends from.</p>
+          </div>
+          <span class="report-status" id="wa-status">Checking…</span>
+        </div>
+        <div id="wa-connection"></div>
+        <p class="wa-note">PIX connects as a linked device, like WhatsApp Web. WhatsApp does not officially support automated sending this way and can restrict a number for it, so use a spare number and send only to people who expect the report.</p>
+      </article>
+
+      <article class="analytics-card wa-card">
+        <div class="analytics-card-head">
+          <div>
+            <h3>Automatic sending</h3>
+            <p class="analytics-roster-desc" id="wa-next">Every writer's and QA's numbers, sent daily.</p>
+          </div>
+        </div>
+        <form id="wa-settings" class="wa-settings">
+            <label class="wa-switch-row">
+              <span><strong>WhatsApp sending</strong><small>Main switch. Off means nothing is sent, by schedule or by hand.</small></span>
+              <input type="checkbox" role="switch" class="wa-switch" id="wa-sending-on" />
+            </label>
+            <label class="wa-switch-row">
+              <span><strong>Send every day automatically</strong><small>Goes to every selected number and group at the time below.</small></span>
+              <input type="checkbox" role="switch" class="wa-switch" id="wa-enabled" />
+            </label>
+          <div class="wa-fields">
+            <label class="field">
+              <span class="field-label">Time (IST)</span>
+              <input type="time" id="wa-time" required />
+            </label>
+            <label class="field">
+              <span class="field-label">Report covers</span>
+              <select id="wa-day">
+                <option value="yesterday">Previous day</option>
+                <option value="today">Same day</option>
+              </select>
+            </label>
+          </div>
+            <label class="wa-switch-row">
+              <span><strong>Send HTML page</strong><small>A file with the same design as the PIX email report.</small></span>
+              <input type="checkbox" role="switch" class="wa-switch" id="wa-html" />
+            </label>
+            <label class="wa-switch-row">
+              <span><strong>Send Excel file</strong><small>One sheet for QA and one for Writers.</small></span>
+              <input type="checkbox" role="switch" class="wa-switch" id="wa-excel" />
+            </label>
+            <label class="wa-switch-row">
+              <span><strong>Include Analytics breakdown</strong><small>Post status, categories and top sources. In Excel, on the QA sheet only.</small></span>
+              <input type="checkbox" role="switch" class="wa-switch" id="wa-breakdown" />
+            </label>
+          <button type="submit" class="btn-primary wa-inline-btn" id="wa-save">Save settings</button>
+        </form>
+      </article>
+    </div>
+
+    <article class="analytics-card wa-card">
+      <div class="analytics-card-head">
+        <div>
+          <h3>Who receives it</h3>
+          <p class="analytics-roster-desc">Tick the numbers and groups that should get the report.</p>
+        </div>
+        <span class="report-status" id="wa-count"></span>
+      </div>
+      <div class="wa-grid wa-add">
+        <form id="wa-add-numbers">
+          <label class="field">
+            <span class="field-label">Add numbers</span>
+            <textarea id="wa-numbers" rows="3" placeholder="98765 43210&#10;Asha: +91 98765 43211"></textarea>
+          </label>
+          <p class="report-hint">One per line. A name before the number is optional. Numbers without a country code are taken as Indian (+91).</p>
+          <button type="submit" class="btn-secondary wa-inline-btn">Add numbers</button>
+        </form>
+        <div>
+          <span class="field-label">Add groups</span>
+          <div id="wa-groups"></div>
+        </div>
+      </div>
+      <div class="report-list" id="wa-recipients"></div>
+    </article>
+
+    <article class="analytics-card wa-card">
+      <div class="analytics-card-head">
+        <div>
+          <h3>Send now</h3>
+          <p class="analytics-roster-desc">Sends one day's report straight away to everyone ticked above.</p>
+        </div>
+      </div>
+      <div class="wa-send">
+        <label class="field">
+          <span class="field-label">Day</span>
+          <input type="date" id="wa-date" />
+        </label>
+        <button type="button" class="btn-ghost wa-inline-btn" id="wa-preview-btn">Preview</button>
+        <button type="button" class="btn-primary wa-inline-btn" id="wa-send-btn">Send now</button>
+        <span class="report-hint" id="wa-job" role="status" aria-live="polite"></span>
+      </div>
+      <div class="wa-preview" id="wa-preview" hidden></div>
+      <h4 class="wa-subhead">Recent messages</h4>
+      <div class="report-list" id="wa-recent"></div>
+    </article>
+  </section>
+
   <section class="analytics-shell imageai-shell" id="imageai-view" hidden>
     <header class="analytics-intro">
       <div class="analytics-intro-actions">
@@ -1914,6 +2033,7 @@
 
   <script src="./app.js"></script>
   <script src="./ai-writer.js"></script>
+  <script src="./whatsapp.js"></script>
       </div><!-- /.cms-body -->
     </div><!-- /.cms-main -->
   </div><!-- /.cms-layout -->

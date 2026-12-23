@@ -149,6 +149,22 @@ Images are stored as URLs; a locally uploaded or AI-enhanced image has no
 address, so the row records `main_image_source = "upload"` and keeps the last
 known URL.
 
+## WhatsApp work report
+
+**WhatsApp Setting** in the sidebar (admin only) links a WhatsApp number by QR
+code or phone number, and sends each writer's and QA's numbers for a day to the
+ticked numbers and groups: daily at a chosen IST time, or with **Send now**. It
+sends counts only, never headlines. Switches add an Excel file (a QA sheet and a
+Writers sheet), an HTML page in the daily email's design, and the Analytics
+breakdown, which in Excel goes on the QA sheet.
+
+It uses Baileys, an unofficial WhatsApp client. WhatsApp can restrict a number
+for automated sending, so link a spare one. `baileys` is pinned to an exact
+version: read its security advisories and test before raising it.
+
+One server is connected at a time. A server with `DAILY_REPORT_DISABLED=1` can
+link and send by hand but does not run the schedule.
+
 ## Notes
 
 - The scraper is generic and works best on article listing pages with normal anchor tags.
