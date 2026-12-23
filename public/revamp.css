@@ -4011,6 +4011,7 @@ a.imageai-shot:hover img {
 .wa-link { display: grid; gap: 12px; justify-items: start; }
 .wa-link .field { width: min(100%, 300px); }
 .wa-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wa-shell .wa-actions [aria-pressed="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
 .wa-qr { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
 /* White in both themes: a phone cannot read a QR code on a dark ground. */
 .wa-qr img { width: 220px; height: 220px; border-radius: 12px; background: #fff; border: 1px solid var(--hairline); }
@@ -4020,7 +4021,7 @@ a.imageai-shot:hover img {
 
 .wa-settings { display: grid; gap: 12px; }
 .wa-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.wa-link input, .wa-fields input, .wa-fields select, .wa-send input {
+.wa-link input, .wa-fields input, .wa-fields select, .wa-send input, .wa-daily input {
   width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 10px;
   background-color: var(--surface-input); color: var(--text-primary); font: inherit; font-size: 0.84rem;
 }
@@ -4055,6 +4056,10 @@ a.imageai-shot:hover img {
 
 .wa-send { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .wa-send .field { flex: 0 1 200px; }
+.wa-send .field[hidden], .wa-daily [hidden] { display: none; }
+.wa-daily { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface-input); }
+.wa-daily-about { display: grid; gap: 4px; flex: 1 1 300px; align-self: center; }
+.wa-daily .field { flex: 0 1 140px; }
 .wa-send .report-hint { align-self: center; }
 .wa-preview { display: grid; gap: 10px; max-height: 420px; overflow: auto; padding: 14px; border-radius: 12px; background: var(--surface-input); border: 1px solid var(--hairline); }
 .wa-bubble { max-width: 560px; padding: 10px 14px; border-radius: 4px 12px 12px; background: var(--surface-card); border: 1px solid var(--hairline); color: var(--text-primary); font-size: 0.82rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }

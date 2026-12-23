@@ -158,17 +158,22 @@ console.log("\nSending");
 
   const claims = new Set(), finished = [];
   const settings = { sending_on: true, enabled: true, send_time: "09:00", report_day: "yesterday", schedule_since: "2026-12-01T00:00:00Z" };
-  let can = false;
+  let can = false, asked = 0;
   sent.length = 0;
   const schedule = startWorkReportSchedule({
     ...deps, canSend: () => can, getSettings: async () => settings, listRecipients: async () => [{ jid: "a" }],
     claimRun: async (slot) => !claims.has(slot) && claims.add(slot), finishRun: async (slot, x) => finished.push([slot, x]),
     sentInSlot: async () => new Set(), buildMessages: async (date) => [date],
+    hasRun: async (slot) => claims.has(slot), connect: async () => { asked += 1; },
   }, { intervalMs: 1e6, log: { log() {}, warn() {} }, clock: () => new Date("2026-12-23T03:31:00Z") });
   await schedule.tick();
   ck("disconnected: not claimed, so still owed", claims.size === 0);
+  ck("…and WhatsApp is asked for", asked === 1);
   can = true;
   await schedule.tick(); await schedule.tick();
+  can = false;
+  await schedule.tick();
+  ck("once sent, it is not asked for again", asked === 1);
   schedule.stop();
   ck("sent exactly once", sent.join() === "a:2026-12-22" && finished.length === 1, sent.join());
 }

@@ -17,6 +17,8 @@
   let groups = null;
   let groupsBusy = false;
   let jobSeen = false;
+  let sendMode = "previous";  // what Send now sends: "previous" or "date"
+  let dailyTimeDirty = false;
 
   function say(text, tone = "") {
     $("wa-message").textContent = text || "";
@@ -76,7 +78,9 @@
     if (c.status === "open") {
       html = `<p class="wa-text">Linked to <strong>+${esc(c.me?.phone)}</strong>${c.me?.name ? ` (${esc(c.me.name)})` : ""}.</p>${logout}`;
     } else if (c.status === "elsewhere") {
-      html = `<p class="wa-text">Another PIX server${c.otherServer ? ` (${esc(c.otherServer)})` : ""} is using WhatsApp right now. Load groups, send and log out there. If that server was just closed, this clears within a minute.</p>`;
+      html = `<p class="wa-text">WhatsApp is connected on ${c.otherServer ? `<strong>${esc(c.otherServer)}</strong>` : "another PIX"}. Only one PIX can use it at a time.</p>
+        <button type="button" class="btn-primary wa-inline-btn" data-wa="take-over">Use WhatsApp here</button>
+        <p class="report-hint">Moving it takes up to half a minute, with no new QR scan.${c.automatic ? "" : " The live site gets it back about 5 minutes after you leave this page, or when a daily report is due."}</p>`;
     } else if (c.status === "qr") {
       html = `<div class="wa-qr"><img src="${esc(c.qrImage)}" alt="QR code to link WhatsApp" />
         <ol class="wa-steps"><li>Open WhatsApp on the phone</li><li>Go to Settings, then Linked devices</li><li>Tap Link a device</li><li>Point the phone at this code</li></ol></div>${cancel}`;
@@ -164,18 +168,78 @@
       : `<p class="report-hint">${groups.length ? "Every group is already on the list." : "This number is not in any group."}</p>`;
   }
 
-  /* ── Sending ── */
+  /* ── Sending ──
+     The schedule here is the one in the Automatic sending card, fixed to the
+     day before; both cards show and change the same setting. Below it, a
+     report goes out by hand for the previous day or for any date. */
+  const dayBefore = (iso) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  const dailyOn = () => data.settings.enabled && data.settings.reportDay === "yesterday";
+  const chosenDate = () => (sendMode === "previous" ? dayBefore(data.today) : $("wa-date").value || data.today);
+
+  function drawMode() {
+    view.querySelectorAll("[data-wa-send-mode]").forEach((b) => {
+      const on = b.dataset.waSendMode === sendMode;
+      b.className = `${on ? "btn-secondary" : "btn-ghost"} wa-inline-btn`;
+      b.setAttribute("aria-pressed", String(on));
+    });
+    $("wa-date-field").hidden = sendMode === "previous";
+  }
+
+  function drawDaily() {
+    const s = data.settings;
+    const on = dailyOn();
+    const time = $("wa-daily-time");
+    if (!dailyTimeDirty) time.value = on ? s.sendTime : "09:00";
+    const people = data.recipients.filter((r) => r.active).length;
+    let text;
+    if (s.enabled && !on) text = "Daily sending is on for the same day, set above. Turn this on to send the previous day's work instead.";
+    else if (!on) text = "Off. Turn it on to send every writer's and QA's previous-day work each morning.";
+    else if (!s.sendingOn) text = "On, but WhatsApp sending is switched off above, so nothing will go out.";
+    else {
+      // The report's day is the day before it goes out, in India.
+      const goesOut = new Date(Date.parse(s.nextAt) + 330 * 60000).toISOString().slice(0, 10);
+      text = `On. Next: ${clock(s.nextAt)}, with the work of ${day(dayBefore(goesOut))}, to ${people} selected.`;
+      if (!people) text += " Tick someone above, or nothing will go out.";
+      if (!data.connection.automatic) text += " The live site sends it, not this computer.";
+    }
+    $("wa-daily-text").textContent = text;
+    $("wa-daily-on").textContent = on ? "Save time" : "Turn on";
+    $("wa-daily-on").hidden = on && time.value === s.sendTime;
+    $("wa-daily-off").hidden = !on;
+  }
+
+  async function setDaily(on) {
+    const sendTime = $("wa-daily-time").value;
+    if (on && !sendTime) { say("Choose a time to send.", "error"); return; }
+    const change = on ? { enabled: true, reportDay: "yesterday", sendTime } : { enabled: false };
+    $("wa-daily-on").disabled = $("wa-daily-off").disabled = true;
+    const { ok, error } = await call("/settings", { ...data.settings, ...change });
+    $("wa-daily-on").disabled = $("wa-daily-off").disabled = false;
+    if (ok) {
+      dailyTimeDirty = false;
+      // Unsaved edits in the form above stay, but must not undo this.
+      $("wa-enabled").checked = on;
+      if (on) { $("wa-time").value = sendTime; $("wa-day").value = "yesterday"; }
+      say(on ? "Saved. The previous day's work will be sent every day." : "Daily sending is off.", "success");
+    } else say(error, "error");
+    await load();
+  }
+
   function drawSending() {
+    drawMode();
+    drawDaily();
     if (!$("wa-date").value) $("wa-date").value = data.today;
     $("wa-date").max = data.today;
     const job = data.job;
     $("wa-send-btn").disabled = Boolean(job?.running) || data.connection.status !== "open" || !data.settings.sendingOn;
-    $("wa-send-btn").title = !data.settings.sendingOn ? "WhatsApp sending is switched off." : data.connection.status !== "open" ? "Connect WhatsApp first." : "";
+    const blocked = !data.settings.sendingOn ? "WhatsApp sending is switched off." : data.connection.status !== "open" ? "Send now needs WhatsApp connected here." : "";
+    $("wa-send-btn").title = blocked;
     if (job?.running) { jobSeen = true; $("wa-job").textContent = `Sending: ${job.done} of ${job.total} done.`; }
     else if (job && jobSeen) {
       $("wa-job").textContent = job.error ? `Sending stopped: ${job.error}`
         : `Sent to ${job.done - job.failed} of ${job.total}.${job.failures.length ? ` ${job.failures.map((f) => `${f.name}: ${f.error}`).join(" ")}` : ""}`;
     }
+    else $("wa-job").textContent = blocked;
     $("wa-recent").innerHTML = data.recent.length ? data.recent.map((m) => `<div class="report-row wa-row">
         <span>${esc(m.name || m.jid)} <small>${esc(m.report_date ? `${day(m.report_date)} report, part ${m.part}` : "")}${m.sent_by ? `, by ${esc(m.sent_by)}` : ""}</small>
         ${m.ok ? "" : `<br><span class="is-error">${esc(m.error)}</span>`}</span>
@@ -185,7 +249,8 @@
 
   async function load() {
     clearTimeout(timer);
-    if (!visible || !isAdminRole(state.user?.role)) return;
+    // A tab nobody is looking at must not keep WhatsApp from the live site.
+    if (!visible || document.hidden || !isAdminRole(state.user?.role)) return;
     const { ok, payload, error } = await call();
     if (!visible) return;
     if (ok) {
@@ -197,12 +262,22 @@
     timer = setTimeout(load, quick ? 2000 : 15000);
   }
 
+  document.addEventListener("visibilitychange", () => { if (visible) load(); });
+
   document.addEventListener("pix:view", (event) => {
     visible = event.detail === "whatsapp";
     if (visible) { say(""); load(); } else clearTimeout(timer);
   });
 
   view.addEventListener("click", async (event) => {
+    const pick = event.target.closest("[data-wa-send-mode]");
+    if (pick) {
+      if (!data || pick.dataset.waSendMode === sendMode) return;
+      sendMode = pick.dataset.waSendMode;
+      $("wa-preview").hidden = true;
+      drawMode();
+      return;
+    }
     const mode = event.target.closest("[data-wa-mode]");
     if (mode) { linkMode = mode.dataset.waMode; drawConnection(); return; }
     const remove = event.target.closest("[data-wa-remove]");
@@ -217,6 +292,7 @@
     const what = button.dataset.wa;
     if (what === "link-qr") { say(""); await act(button, "/link", { mode: "qr" }); }
     if (what === "reconnect") { say(""); await act(button, "/reconnect", {}); }
+    if (what === "take-over") { button.textContent = "Moving WhatsApp here…"; await act(button, "/take-over", {}); button.textContent = "Use WhatsApp here"; }
     if (what === "cancel") await act(button, "/cancel", {});
     if (what === "logout" && window.confirm("Log out of WhatsApp? Reports stop until a number is linked again.")) await act(button, "/logout", {});
     if (what === "load-groups") {
@@ -275,10 +351,14 @@
     }
   });
 
+  $("wa-daily-on").addEventListener("click", () => setDaily(true));
+  $("wa-daily-off").addEventListener("click", () => setDaily(false));
+  $("wa-daily-time").addEventListener("input", () => { dailyTimeDirty = true; if (data) drawDaily(); });
+
   $("wa-preview-btn").addEventListener("click", async () => {
     const button = $("wa-preview-btn");
     button.disabled = true;
-    const { ok, payload, error } = await call(`/preview?date=${encodeURIComponent($("wa-date").value)}`);
+    const { ok, payload, error } = await call(`/preview?date=${encodeURIComponent(chosenDate())}`);
     button.disabled = false;
     if (!ok) { say(error, "error"); return; }
     // Escaped first, so the only markup is the bold added here.
@@ -290,7 +370,7 @@
   $("wa-send-btn").addEventListener("click", async () => {
     const count = data.recipients.filter((r) => r.active).length;
     if (!count) { say("Select at least one number or group first.", "error"); return; }
-    const date = $("wa-date").value || data.today;
+    const date = chosenDate();
     if (!window.confirm(`Send the ${day(date)} report on WhatsApp to ${count} ${count === 1 ? "recipient" : "recipients"} now?`)) return;
     jobSeen = true;
     await act($("wa-send-btn"), "/send-now", { date });

@@ -162,7 +162,9 @@ It uses Baileys, an unofficial WhatsApp client. WhatsApp can restrict a number
 for automated sending, so link a spare one. `baileys` is pinned to an exact
 version: read its security advisories and test before raising it.
 
-One server is connected at a time. A server with `DAILY_REPORT_DISABLED=1` can
+One server is connected at a time. **Use WhatsApp here** moves the connection to
+the server whose page you are on; the live site asks for it back when a daily
+report is due. A server with `DAILY_REPORT_DISABLED=1` can
 link and send by hand but does not run the schedule.
 
 ## Notes

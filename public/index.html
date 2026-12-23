@@ -1804,12 +1804,29 @@
     <article class="analytics-card wa-card">
       <div class="analytics-card-head">
         <div>
-          <h3>Send now</h3>
-          <p class="analytics-roster-desc">Sends one day's report straight away to everyone ticked above.</p>
+          <h3>Send report</h3>
+          <p class="analytics-roster-desc">Goes to everyone ticked above.</p>
         </div>
       </div>
-      <div class="wa-send">
+      <div class="wa-daily">
+        <div class="wa-daily-about">
+          <h4 class="wa-subhead">Schedule: every day</h4>
+          <p class="wa-text" id="wa-daily-text" role="status" aria-live="polite"></p>
+        </div>
         <label class="field">
+          <span class="field-label">Time (IST)</span>
+          <input type="time" id="wa-daily-time" value="09:00" />
+        </label>
+        <button type="button" class="btn-primary wa-inline-btn" id="wa-daily-on">Turn on</button>
+        <button type="button" class="btn-ghost wa-inline-btn" id="wa-daily-off" hidden>Turn off</button>
+      </div>
+      <h4 class="wa-subhead">Send now</h4>
+      <div class="wa-actions" role="group" aria-label="Which day to send">
+        <button type="button" class="btn-secondary wa-inline-btn" data-wa-send-mode="previous" aria-pressed="true">Previous day</button>
+        <button type="button" class="btn-ghost wa-inline-btn" data-wa-send-mode="date" aria-pressed="false">Date wise</button>
+      </div>
+      <div class="wa-send">
+        <label class="field" id="wa-date-field" hidden>
           <span class="field-label">Day</span>
           <input type="date" id="wa-date" />
         </label>
